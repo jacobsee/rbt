@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(go get:*)",
+      "Bash(go mod tidy:*)",
+      "Bash(go build:*)",
+      "Bash(./rbt:*)",
+      "Bash(go test:*)",
+      "Bash(make clean:*)",
+      "Bash(make build:*)",
+      "Bash(go fmt:*)",
+      "Bash(go vet:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

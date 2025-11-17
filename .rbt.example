@@ -1,0 +1,9 @@
+# Example configuration file for rbt - Rebase Toolkit
+# Copy this to .rbt and customize as needed
+
+git:
+  # The upstream branch (typically your upstream remote's main branch)
+  upstream_branch: "upstream-master"
+
+  # The downstream branch (your fork's main branch with UPSTREAM: commits)
+  downstream_branch: "downstream-master"
