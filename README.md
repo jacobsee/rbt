@@ -14,6 +14,9 @@ A Terminal User Interface (TUI) tool for managing downstream forks and keeping t
 - **Configurable**: Customize upstream and downstream branch names
 - **In-Progress Rebase Updater**: Helps you bring a currently in-progress rebase up to date with new revisions of upstream tags or downstream branches
 
+![List View](./images/commit-list.png)
+![Diff View](./images/diff.png)
+
 ## AI Disclaimer
 
 This tool attempts to codifiy preexisting processes and disparate scripts into one package. AI was involved in doing so, especially with regards to TUI/display logic. You have been appropriately warned.
@@ -144,6 +147,9 @@ The update rebase feature helps you bring a currently in-progress rebase up to d
 - A new upstream version/tag is released while you're working on a rebase
 - Your downstream branch has been updated with new patches
 - You want to rebase your work onto a newer base
+
+![Update Form](./images/update-form.png)
+![Update Progress](./images/update-progress.png)
 
 ### How It Works
 
