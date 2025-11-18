@@ -21,7 +21,7 @@ go.work.sum
 # Build output
 /bin/
 /dist/
-rbt
+/rbt
 
 # Configuration files (except examples)
 .rbt
