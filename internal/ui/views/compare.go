@@ -6,6 +6,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/jacobsee/rbt/internal/ai"
 	"github.com/jacobsee/rbt/internal/app"
 	"github.com/jacobsee/rbt/internal/ui/components"
 	"github.com/jacobsee/rbt/internal/ui/models"
@@ -29,6 +30,12 @@ type CompareView struct {
 	err              error
 	width            int
 	height           int
+	leftRaw          string             // Raw patch content for AI analysis
+	rightRaw         string             // Raw patch content for AI analysis
+	analyzing        bool               // AI analysis in progress
+	analysisResult   *ai.AnalysisResult // Result of AI analysis
+	analysisErr      error              // Error from AI analysis
+	showAnalysis     bool               // Whether to show full analysis panel
 }
 
 // wrappedLine represents a wrapped line with metadata
@@ -47,6 +54,12 @@ type CompareLoadedMsg struct {
 	LeftContent  string
 	RightContent string
 	Err          error
+}
+
+// AnalysisCompleteMsg is sent when AI analysis finishes
+type AnalysisCompleteMsg struct {
+	Result *ai.AnalysisResult
+	Err    error
 }
 
 // NewCompareView creates a new commit comparison view
@@ -140,9 +153,19 @@ func (c *CompareView) Update(msg tea.Msg) (models.View, tea.Cmd) {
 		c.loading = false
 		c.err = msg.Err
 		if msg.Err == nil {
+			c.leftRaw = msg.LeftContent
+			c.rightRaw = msg.RightContent
 			c.leftPatch = parsePatch(msg.LeftContent)
 			c.rightPatch = parsePatch(msg.RightContent)
 			c.prepareWrappedContent()
+		}
+
+	case AnalysisCompleteMsg:
+		c.analyzing = false
+		c.analysisErr = msg.Err
+		c.analysisResult = msg.Result
+		if msg.Err == nil {
+			c.showAnalysis = true
 		}
 
 	case tea.KeyMsg:
@@ -185,6 +208,17 @@ func (c *CompareView) Update(msg tea.Msg) (models.View, tea.Cmd) {
 			if c.scrollOffset > maxScroll {
 				c.scrollOffset = maxScroll
 			}
+
+		case "a":
+			if c.loading || c.analyzing {
+				break
+			}
+			if c.analysisResult != nil || c.analysisErr != nil {
+				c.showAnalysis = !c.showAnalysis
+				break
+			}
+			c.analyzing = true
+			return c, c.runAnalysis()
 		}
 	}
 
@@ -376,13 +410,29 @@ func (c *CompareView) renderComparison() string {
 		b.WriteString("\n")
 	}
 
+	// Analysis panel
+	if c.analyzing || c.showAnalysis {
+		b.WriteString("\n")
+		b.WriteString(c.renderAnalysisPanel())
+	}
+
 	// Footer
 	b.WriteString("\n")
 	scrollInfo := fmt.Sprintf("Lines %d-%d of %d",
 		c.scrollOffset+1,
 		min(c.scrollOffset+visibleRows, maxLines),
 		maxLines)
-	b.WriteString(components.HelpStyle.Render("↑/↓ j/k: scroll • g/G: top/bottom • PgUp/PgDn: page • esc/q: back • " + scrollInfo))
+
+	aiHelp := "a: AI analyze"
+	if c.analyzing {
+		aiHelp = "a: analyzing..."
+	} else if c.showAnalysis {
+		aiHelp = "a: hide analysis"
+	} else if c.analysisResult != nil || c.analysisErr != nil {
+		aiHelp = "a: show analysis"
+	}
+
+	b.WriteString(components.HelpStyle.Render("↑/↓ j/k: scroll • g/G: top/bottom • PgUp/PgDn: page • " + aiHelp + " • esc/q: back • " + scrollInfo))
 
 	return b.String()
 }
@@ -390,11 +440,160 @@ func (c *CompareView) renderComparison() string {
 // getVisibleRows returns how many rows can be displayed
 func (c *CompareView) getVisibleRows() int {
 	// Reserve space for header, title, and footer
-	availableHeight := c.height - 8
+	reserved := 8 + c.getAnalysisPanelHeight()
+	availableHeight := c.height - reserved
 	if availableHeight < 1 {
 		availableHeight = 20 // Default minimum
 	}
 	return availableHeight
+}
+
+// runAnalysis sends the patches to AI for semantic equivalence analysis
+func (c *CompareView) runAnalysis() tea.Cmd {
+	leftRaw := c.leftRaw
+	rightRaw := c.rightRaw
+	return func() tea.Msg {
+		result, err := ai.AnalyzeSemanticEquivalence(leftRaw, rightRaw)
+		return AnalysisCompleteMsg{Result: result, Err: err}
+	}
+}
+
+// getAnalysisPanelHeight returns how many rows the analysis panel needs
+func (c *CompareView) getAnalysisPanelHeight() int {
+	if c.analyzing {
+		return 2
+	}
+	if !c.showAnalysis {
+		return 0
+	}
+	if c.analysisErr != nil {
+		errLines := strings.Split(c.analysisErr.Error(), "\n")
+		return 2 + len(errLines)
+	}
+	if c.analysisResult == nil {
+		return 0
+	}
+	contentWidth := c.analysisContentWidth()
+	height := 3 // separator + verdict + bottom separator
+	height += len(wrapSingleLine("  "+c.analysisResult.Summary, contentWidth))
+	if len(c.analysisResult.Issues) > 0 {
+		height++ // "Issues:" header
+		maxIssues := 8
+		for i, issue := range c.analysisResult.Issues {
+			if i >= maxIssues {
+				height++
+				break
+			}
+			height += len(wrapSingleLine("   • "+issue, contentWidth))
+		}
+	}
+	return height
+}
+
+// analysisContentWidth returns the usable width for analysis panel text
+func (c *CompareView) analysisContentWidth() int {
+	width := c.width
+	if width < 80 {
+		width = 120
+	}
+	if width < 20 {
+		width = 20
+	}
+	return width - 2
+}
+
+// renderAnalysisPanel renders the AI analysis result panel
+func (c *CompareView) renderAnalysisPanel() string {
+	var b strings.Builder
+
+	width := c.width
+	if width < 80 {
+		width = 120
+	}
+
+	headerStyle := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#00BFFF"))
+	separator := headerStyle.Render("── AI Analysis " + strings.Repeat("─", max(width-15, 10)))
+
+	if c.analyzing {
+		b.WriteString(separator)
+		b.WriteString("\n")
+		b.WriteString(components.MutedStyle.Render("  Analyzing semantic equivalence..."))
+		b.WriteString("\n")
+		return b.String()
+	}
+
+	contentWidth := c.analysisContentWidth()
+
+	if c.analysisErr != nil {
+		b.WriteString(separator)
+		b.WriteString("\n")
+		errMsg := c.analysisErr.Error()
+		for _, line := range strings.Split(errMsg, "\n") {
+			for _, wrapped := range wrapSingleLine("  "+line, contentWidth) {
+				b.WriteString(components.ErrorStyle.Render(wrapped))
+				b.WriteString("\n")
+			}
+		}
+		b.WriteString(headerStyle.Render(strings.Repeat("─", max(width, 10))))
+		b.WriteString("\n")
+		return b.String()
+	}
+
+	if c.analysisResult == nil {
+		return ""
+	}
+
+	b.WriteString(separator)
+	b.WriteString("\n")
+
+	result := c.analysisResult
+
+	var verdictStyle lipgloss.Style
+	var verdictIcon string
+	switch result.Verdict {
+	case ai.VerdictEquivalent:
+		verdictStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#04B575"))
+		verdictIcon = "✓"
+	case ai.VerdictNotEquivalent:
+		verdictStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#FF3B30"))
+		verdictIcon = "✗"
+	default:
+		verdictStyle = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#FF9500"))
+		verdictIcon = "?"
+	}
+
+	verdictText := fmt.Sprintf("  %s %s (%s confidence)", verdictIcon, result.Verdict, result.Confidence)
+	b.WriteString(verdictStyle.Render(verdictText))
+	b.WriteString("\n")
+
+	for _, wrapped := range wrapSingleLine("  "+result.Summary, contentWidth) {
+		b.WriteString(components.TextStyle.Render(wrapped))
+		b.WriteString("\n")
+	}
+
+	if len(result.Issues) > 0 {
+		issueHeaderStyle := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("#FF9500"))
+		b.WriteString(issueHeaderStyle.Render("  Issues:"))
+		b.WriteString("\n")
+		maxIssues := 8
+		for i, issue := range result.Issues {
+			if i >= maxIssues {
+				remaining := len(result.Issues) - maxIssues
+				b.WriteString(components.MutedStyle.Render(fmt.Sprintf("    ... and %d more", remaining)))
+				b.WriteString("\n")
+				break
+			}
+			for _, wrapped := range wrapSingleLine("   • "+issue, contentWidth) {
+				b.WriteString(components.ErrorStyle.Render(wrapped))
+				b.WriteString("\n")
+			}
+		}
+	}
+
+	b.WriteString(headerStyle.Render(strings.Repeat("─", max(width, 10))))
+	b.WriteString("\n")
+
+	return b.String()
 }
 
 // prepareWrappedContent converts parsed patches into formatted display lines with diff-of-diffs highlighting
