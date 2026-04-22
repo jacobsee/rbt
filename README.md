@@ -11,6 +11,7 @@ A Terminal User Interface (TUI) tool for managing downstream forks and keeping t
 - **Visual Commit Tracking**: See all downstream patches and their status at a glance
 - **Commit Categorization**: Automatically identifies carry, drop, and pending upstream commits
 - **Rebase Assistant**: Track which commits are present or missing on your rebase branch
+- **AI Semantic Analysis**: Use AI to detect whether cherry-pick conflict resolution introduced meaningful changes
 - **Configurable**: Customize upstream and downstream branch names
 - **In-Progress Rebase Updater**: Helps you bring a currently in-progress rebase up to date with new revisions of upstream tags or downstream branches
 
@@ -191,6 +192,36 @@ The update rebase process creates a state file (`.rbt-rebase-<branch-name>.json`
 - Which commits had conflicts that were resolved
 - Current progress through the commit list
 
+## AI Semantic Analysis
+
+When comparing two versions of a cherry-picked commit, rbt can use AI to determine whether they are semantically equivalent or whether conflict resolution introduced meaningful changes.
+
+From the comparison view, press `a` to analyze the current commit. The AI will:
+
+- Ignore expected differences like line numbers and context lines that shift due to different base states
+- Flag meaningful differences such as changed logic, missing function calls, or altered control flow
+- Provide a verdict (`EQUIVALENT` or `NOT EQUIVALENT`), a confidence level, and a list of specific issues found
+
+This is useful for catching problems in cherry-picks that required manual conflict resolution — cases where the text diff shows differences but it's hard to tell whether they affect behavior.
+
+For commits that are trivially analyzable (new commits with no previous version, or missing commits), the result is returned immediately without an API call.
+
+### Configuration
+
+AI analysis calls Claude on Google Cloud Vertex AI. It reuses the same credentials and configuration that [Claude Code](https://docs.anthropic.com/en/docs/claude-code) uses when running in Vertex mode:
+
+| Environment Variable | Purpose | Default |
+|---|---|---|
+| `ANTHROPIC_VERTEX_PROJECT_ID` | Google Cloud project ID | Falls back to `GOOGLE_CLOUD_PROJECT` |
+| `CLOUD_ML_REGION` | Vertex AI region | `us-east5` |
+| `ANTHROPIC_VERTEX_MODEL` | Model ID to use | `claude-sonnet-4-6` |
+
+Authentication uses [Application Default Credentials](https://cloud.google.com/docs/authentication/application-default-credentials). If you already use Claude Code with Vertex, no additional configuration is needed. Otherwise, authenticate with:
+
+```bash
+gcloud auth application-default login
+```
+
 ## Key Bindings
 
 ### Commit List View
@@ -208,6 +239,7 @@ The update rebase process creates a state file (`.rbt-rebase-<branch-name>.json`
 - `↑`/`↓` or `j`/`k`: Scroll both sides together
 - `g` / `G`: Jump to top / bottom
 - `PgUp` / `PgDn`: Page up / down
+- `a`: Run AI semantic analysis
 - `Esc` or `q`: Return to commit list
 
 ## Contributing

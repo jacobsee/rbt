@@ -69,6 +69,7 @@ func (h *Help) View() string {
 		{"↑/↓, j/k", "Navigate commit list"},
 		{"g / G", "Jump to top / bottom"},
 		{"Enter", "Compare commit (PRESENT commits only)"},
+		{"a", "AI semantic analysis (in compare view)"},
 		{"r", "Refresh commit status"},
 	}
 
