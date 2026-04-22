@@ -303,6 +303,17 @@ func (g *GitService) CherryPick(commitHash string) error {
 	return nil
 }
 
+// CherryPickContinue continues a cherry-pick after conflict resolution
+func (g *GitService) CherryPickContinue() error {
+	cmd := exec.Command("git", "-C", g.repoPath, "cherry-pick", "--continue")
+	cmd.Env = append(os.Environ(), "GIT_EDITOR=true")
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("cherry-pick --continue failed: %w\nOutput: %s", err, string(output))
+	}
+	return nil
+}
+
 // IsGitLockError checks if an error is due to git being locked
 func (g *GitService) IsGitLockError(err error) bool {
 	if err == nil {

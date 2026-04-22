@@ -280,16 +280,19 @@ func (r *RebaseProgressView) cherryPickNext() tea.Msg {
 	}
 }
 
-// checkConflictsAndContinue checks if conflicts are resolved and continues
+// checkConflictsAndContinue finalizes the cherry-pick after the user resolves and stages conflicts
 func (r *RebaseProgressView) checkConflictsAndContinue() tea.Cmd {
 	return func() tea.Msg {
 		if r.app.GitService.HasMergeConflicts() {
 			return RebasePausedMsg{
-				Message: "Conflicts still exist - please resolve all conflicts before continuing",
+				Message: "Conflicts still exist - resolve conflicts and stage with git add, then press Enter",
 			}
 		}
 
-		// Mark current commit as resolved
+		if err := r.app.GitService.CherryPickContinue(); err != nil {
+			return RebaseErrorMsg{Error: fmt.Errorf("failed to continue cherry-pick: %w", err)}
+		}
+
 		r.commits[r.currentCommitIdx].CherryPicked = true
 		r.commits[r.currentCommitIdx].ConflictResolved = true
 		r.app.GitService.UpdateRebaseState(r.newBranchName, r.commits)
@@ -385,7 +388,7 @@ func (r *RebaseProgressView) View() string {
 	if r.paused {
 		b.WriteString(components.ErrorStyle.Render("⚠ Merge conflicts detected!"))
 		b.WriteString("\n")
-		b.WriteString(components.HelpStyle.Render("Resolve conflicts in your editor, then press Enter to continue"))
+		b.WriteString(components.HelpStyle.Render("Resolve conflicts in your editor and stage with git add, then press Enter to commit and continue"))
 	} else if r.phase == PhaseComplete {
 		b.WriteString(components.HelpStyle.Render("Press q to return to commit list"))
 	} else if r.phase == PhaseFailed {
