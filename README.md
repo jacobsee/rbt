@@ -214,6 +214,7 @@ AI analysis calls Claude on Google Cloud Vertex AI. It reuses the same credentia
 |---|---|---|
 | `ANTHROPIC_VERTEX_PROJECT_ID` | Google Cloud project ID | Falls back to `GOOGLE_CLOUD_PROJECT` |
 | `CLOUD_ML_REGION` | Vertex AI region | `us-east5` |
+| `ANTHROPIC_VERTEX_MODEL` | Model ID to use | `claude-sonnet-4-6` |
 
 Authentication uses [Application Default Credentials](https://cloud.google.com/docs/authentication/application-default-credentials). If you already use Claude Code with Vertex, no additional configuration is needed. Otherwise, authenticate with:
 

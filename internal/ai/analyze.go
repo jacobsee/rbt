@@ -101,7 +101,10 @@ func AnalyzeSemanticEquivalence(leftPatch, rightPatch string) (*AnalysisResult, 
 		region = "us-east5"
 	}
 
-	model := "claude-sonnet-4-6"
+	model := os.Getenv("ANTHROPIC_VERTEX_MODEL")
+	if model == "" {
+		model = "claude-sonnet-4-6"
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
